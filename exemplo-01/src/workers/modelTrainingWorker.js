@@ -3,7 +3,7 @@ import { workerEvents } from '../events/constants.js';
 
 console.log('Model training worker initialized');
 let _globalCtx = {};
-
+let _model = {};
 const WEIGHTS = {
     //item mais importante para recomendar algo
     category: 0.4,
@@ -132,7 +132,9 @@ function encodeUser(user, context) {
 function createTrainingData( context ) {
     const inputs = [];
     const labels = [];
-    context.users.forEach(user => {
+    context.users
+    .filter(u => u.purchases.length)
+    .forEach(user => {
         const uservector = encodeUser(user, context).dataSync();
         context.products.forEach(product => {
             const productVector = encodeProduct(product, context).dataSync();
@@ -152,6 +154,60 @@ function createTrainingData( context ) {
         inputDimensions: context.dimensions * 2,
     }
 }
+
+async function configureNeuralNetAndTrain(trainData) {
+
+    const model = tf.sequential();
+    model.add(
+        tf.layers.dense({
+        inputShape: [trainData.inputDimensions],
+        units: 128,
+        activation: 'relu'
+    }))
+
+    //64 neuronios, comecando a comprimir as informacoes 
+    // relu extraindo as combinacoes mais importantes, e descartando as menos importantes
+    model.add(tf.layers.dense({
+        units: 64,
+        activation: 'relu'
+    }))
+    //32 neuronios, comprimindo mais ainda as informacoes 
+    // relu ainda extraindo as combinacoes mais importantes, e descartando as menos importantes
+        model.add(tf.layers.dense({
+        units: 32,
+        activation: 'relu'
+    }))
+
+    //Camada de saida
+    // apenas 1 neuronio que vai nos dizer se o usuario vai comprar ou nao o produto
+    model.add(tf.layers.dense({
+        units: 1,
+        activation: 'sigmoid'
+    }))
+
+    model.compile({
+        optimizer: tf.train.adam(0.01),
+        loss: 'binaryCrossentropy',
+        metrics: ['accuracy']
+    })
+
+    await model.fit(trainData.xs, trainData.ys,{
+        epochs: 100,
+        batchSize: 32,
+        shuffle: true,
+        callbacks: {
+            onEpochEnd: (epoch, logs) => {
+              postMessage({
+        type: workerEvents.trainingLog,
+        epoch: epoch,
+        loss: logs.loss,
+        accuracy: logs.acc
+    });
+            }
+        }
+    })
+
+}
 async function trainModel({ users }) {
     console.log('Training model with users:', users)
 
@@ -170,20 +226,11 @@ async function trainModel({ users }) {
     console.log('Product vectors:', context.productVectors);
 
     _globalCtx = context;
-
     const trainData = createTrainingData(context);
-    debugger;
-    postMessage({
-        type: workerEvents.trainingLog,
-        epoch: 1,
-        loss: 1,
-        accuracy: 1
-    });
+     _model = await configureNeuralNetAndTrain(trainData);
 
-    setTimeout(() => {
         postMessage({ type: workerEvents.progressUpdate, progress: { progress: 100 } });
         postMessage({ type: workerEvents.trainingComplete });
-    }, 1000);
 
 
 }
