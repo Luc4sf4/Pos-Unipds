@@ -4,6 +4,7 @@ export class WorkerController {
     #worker;
     #events;
     #alreadyTrained = false;
+    #pendingRecommendation = null;
     constructor({ worker, events }) {
         this.#worker = worker;
         this.#events = events;
@@ -26,10 +27,18 @@ export class WorkerController {
         });
         this.#events.onTrainingComplete(() => {
             this.#alreadyTrained = true;
+            if (this.#pendingRecommendation) {
+                const user = this.#pendingRecommendation;
+                this.#pendingRecommendation = null;
+                this.triggerRecommend(user);
+            }
         });
 
         this.#events.onRecommend((data) => {
-            if (!this.#alreadyTrained) return
+            if (!this.#alreadyTrained) {
+                this.#pendingRecommendation = data;
+                return;
+            }
 
             this.triggerRecommend(data);
 

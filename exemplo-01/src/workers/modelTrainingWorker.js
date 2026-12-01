@@ -3,7 +3,7 @@ import { workerEvents } from '../events/constants.js';
 
 console.log('Model training worker initialized');
 let _globalCtx = {};
-let _model = {};
+let _model = null;
 const WEIGHTS = {
     //item mais importante para recomendar algo
     category: 0.4,
@@ -126,6 +126,18 @@ function encodeUser(user, context) {
             context.dimensions
         ])
     }
+
+    return tf.concat1d([
+        tf.zeros([1]), //preco ignorado
+        tf.tensor1d([
+            normalize(user.age, context.minAge, context.maxAge) * WEIGHTS.age
+        ]),
+        tf.zeros([context.numCategories]), // categoria ignorada
+        tf.zeros([context.numColors]) // color ignorada
+    ]).reshape([
+        1,
+        context.dimensions
+    ])
 }
 
 
@@ -206,7 +218,7 @@ async function configureNeuralNetAndTrain(trainData) {
             }
         }
     })
-
+    return model;
 }
 async function trainModel({ users }) {
     console.log('Training model with users:', users)
@@ -234,13 +246,33 @@ async function trainModel({ users }) {
 
 
 }
-function recommend(user, ctx) {
-    console.log('will recommend for user:', user)
-    // postMessage({
-    //     type: workerEvents.recommend,
-    //     user,
-    //     recommendations: []
-    // });
+function recommend(user ) {
+    if (!_model ) return;
+    const context = _globalCtx;
+    const userVector = encodeUser(user, context).dataSync();
+    const inputs = context.productVectors.map(({vector}) =>{
+        return  [...userVector, ...vector]
+    });
+    const inputTensor = tf.tensor2d(inputs);
+    const predictions = _model.predict(inputTensor);
+
+    const scores = predictions.dataSync();
+    const recommendations = context.productVectors.map((item, index) => {
+        return {
+            ...item.meta,
+            name: item.name,
+            score: scores[index] //previsao do modelo para este produto
+
+        }
+    })
+
+    const sortedItems = recommendations
+    .sort((a, b) => b.score - a.score);
+    postMessage({
+        type: workerEvents.recommend,
+        user,
+        recommendations: sortedItems
+     });
 }
 
 
