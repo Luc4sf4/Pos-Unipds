@@ -10,7 +10,7 @@ export function buildLayout(app) {
     // Score Text
     const scoreText = new PIXI.Text({
         text: 'Score: 0',
-        style: {
+    style: {
             fontFamily: 'monospace',
             fontSize: 24,
             fill: 0xffffff,
