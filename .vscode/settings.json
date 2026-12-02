@@ -1,0 +1,5 @@
+{
+  "terminal.integrated.env.windows": {
+    "PATH": "C:\\Users\\super\\AppData\\Local\\Author Software\\nvm\\installs\\v22.23.5;${env:PATH}"
+  }
+}
