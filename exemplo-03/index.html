@@ -1,0 +1,45 @@
+<output id="output"></output>
+<!-- https://www.jsdelivr.com/package/npm/markdown -->
+<script src="https://cdn.jsdelivr.net/npm/markdown@0.5.0/lib/markdown.min.js"></script>
+
+<script?>
+    const output = document.getElementById('output');
+
+    (async ()=> {
+        const params = await LanguageModel.getParams();
+
+        const temperature = params.defaultTemperature;
+        const topP = params.defaultTopK;
+
+        const initialPrompt = [
+        {
+            role: 'system',
+            content: 'You are a helpful assistant that translates English to French.'
+        }
+       ]
+
+       const question = 'quem inventou o JavaScript?';
+       output.innerHTML = "Gerando resposta...";
+       const session = await LanguageModel.create({
+            expectedLanguage: ['pt'],
+            temperature,
+            topK,
+            initialPrompt
+       })
+
+       const resposeStream = await session.promptStreaming([
+        {
+            role: 'user',
+            content: question
+        }
+       ])
+        output.innerHTML = " ";
+
+        let fullText = '';
+       for await (const chunk of resposeStream) {
+            fullText +=chunk;
+            output.innerHTML += markdown.toHTML(fullText);
+       }
+    });
+
+</script>
